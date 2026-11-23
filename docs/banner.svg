@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" font-family="'PingFang SC','Microsoft YaHei','Noto Sans SC','Helvetica Neue',Arial,sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="0.55" stop-color="#111a33"/>
+      <stop offset="1" stop-color="#1a1036"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.18" cy="0.2" r="0.55">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.88" cy="0.85" r="0.5">
+      <stop offset="0" stop-color="#a855f7" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c7d2fe"/>
+    </linearGradient>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="1066" y2="0">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.5" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.045"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="420" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#glowA)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#glowB)"/>
+
+  <!-- headline -->
+  <g transform="translate(72 0)">
+    <rect x="0" y="62" width="168" height="30" rx="15" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.15"/>
+    <circle cx="18" cy="77" r="5" fill="#34d399"/>
+    <text x="32" y="82" font-size="14" fill="#cbd5e1" letter-spacing="1">外贸公共邮箱 · AI 值守</text>
+    <text x="0" y="160" font-size="64" font-weight="800" fill="url(#title)" letter-spacing="2">询盘助手</text>
+    <text x="0" y="206" font-size="24" fill="#cbd5e1">新询盘一到，手机先响；回个编号，客户就是你的。</text>
+    <text x="0" y="244" font-size="16" fill="#94a3b8">DeepSeek 分类翻译 · Telegram / 飞书一键回复所有人 · 自动沉淀客户、货代、供应商资源库</text>
+  </g>
+
+  <!-- flow -->
+  <g transform="translate(72 296)" font-size="15">
+    <path d="M70 36 H1066" stroke="url(#flow)" stroke-width="2.5" stroke-dasharray="6 8" stroke-linecap="round"/>
+    <g fill="#a5b4fc"><path d="M216 30 L226 36 L216 42 Z"/><path d="M448 30 L458 36 L448 42 Z"/><path d="M680 30 L690 36 L680 42 Z"/><path d="M912 30 L922 36 L912 42 Z"/></g>
+    <g>
+      <rect x="0" y="8" width="150" height="56" rx="14" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.6"/>
+      <text x="75" y="33" text-anchor="middle" fill="#e2e8f0" font-weight="700">📬 公共邮箱</text>
+      <text x="75" y="53" text-anchor="middle" fill="#94a3b8" font-size="12">每 20 秒按 UID 收信</text>
+    </g>
+    <g transform="translate(232 0)">
+      <rect x="0" y="8" width="150" height="56" rx="14" fill="#0f172a" stroke="#60a5fa" stroke-opacity="0.6"/>
+      <text x="75" y="33" text-anchor="middle" fill="#e2e8f0" font-weight="700">🧠 AI 研判</text>
+      <text x="75" y="53" text-anchor="middle" fill="#94a3b8" font-size="12">11 类 · 中文整理</text>
+    </g>
+    <g transform="translate(464 0)">
+      <rect x="0" y="8" width="150" height="56" rx="14" fill="#0f172a" stroke="#818cf8" stroke-opacity="0.6"/>
+      <text x="75" y="33" text-anchor="middle" fill="#e2e8f0" font-weight="700">📱 手机推送</text>
+      <text x="75" y="53" text-anchor="middle" fill="#94a3b8" font-size="12">Telegram / 飞书</text>
+    </g>
+    <g transform="translate(696 0)">
+      <rect x="0" y="8" width="150" height="56" rx="14" fill="#0f172a" stroke="#a78bfa" stroke-opacity="0.6"/>
+      <text x="75" y="33" text-anchor="middle" fill="#e2e8f0" font-weight="700">⚡ 回复编号</text>
+      <text x="75" y="53" text-anchor="middle" fill="#94a3b8" font-size="12">自动回复所有人</text>
+    </g>
+    <g transform="translate(928 0)">
+      <rect x="0" y="8" width="208" height="56" rx="14" fill="#052e2b" stroke="#34d399" stroke-opacity="0.8"/>
+      <text x="104" y="33" text-anchor="middle" fill="#d1fae5" font-weight="700">🏆 客户抢到手</text>
+      <text x="104" y="53" text-anchor="middle" fill="#6ee7b7" font-size="12">资源同步进联系人库</text>
+    </g>
+  </g>
+
+  <!-- decorative envelope -->
+  <g transform="translate(1010 70)" opacity="0.9">
+    <rect x="0" y="0" width="190" height="128" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.18"/>
+    <path d="M14 18 L95 78 L176 18" fill="none" stroke="#c7d2fe" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="176" cy="8" r="22" fill="#ef4444"/>
+    <text x="176" y="15" text-anchor="middle" font-size="20" font-weight="800" fill="#fff">1</text>
+    <text x="95" y="112" text-anchor="middle" font-size="13" fill="#94a3b8">New inquiry · 001</text>
+  </g>
+</svg>
