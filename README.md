@@ -376,3 +376,9 @@ cd frontend && npm install && npm run dev
 <br>
 <sub>如果它帮你抢到了客户，欢迎点一个 ⭐</sub>
 </div>
+
+---
+
+<!-- jedliuai-footer -->
+由 [Jed杰德](https://jedliuai.com/) 维护 · 用 AI 重构工作、生活与创作。<br />
+这个项目在我网站上的介绍：[jedliuai.com/lab/inquiry-agent](https://jedliuai.com/lab/inquiry-agent/)
