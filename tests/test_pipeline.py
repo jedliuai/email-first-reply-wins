@@ -8,7 +8,7 @@ from conftest import raw_email
 
 INQUIRY = {
     "category": "inquiry", "is_new_customer_inquiry": True, "confidence": "high",
-    "subject_zh": "询价", "body_zh": "请报价100kg扑热息痛", "summary_zh": "印度客户询价扑热息痛",
+    "subject_zh": "询价", "body_zh": "请报价100kg扑热息痛", "key_points": ["数量：100 kg"], "summary_zh": "印度客户询价扑热息痛",
     "sender": {"name": "Raj Kumar", "title": "Purchase Manager", "country": "印度",
                "phones": [{"number": "+91 98765 43210", "country": "印度"}]},
     "company": {"name": "Pharma India Pvt Ltd", "type": "customer", "country": "印度",
@@ -40,6 +40,7 @@ def test_inquiry_creates_contacts_company_ticket_and_notification(agent, monkeyp
     db = agent.db
     email = db.one("SELECT * FROM emails WHERE id=%s", (eid,))
     assert email["status"] == "done" and email["category"] == "inquiry" and email["is_inquiry"]
+    assert "body_zh" not in email["analysis"] and email["analysis"]["key_points"] == ["数量：100 kg"]
     company = db.one("SELECT * FROM companies WHERE dedupe_key='domain:pharmaindia.in'")
     assert company["name"] == "Pharma India Pvt Ltd" and company["country"] == "印度"
     assert set(company["main_products"]) == {"Paracetamol", "Ibuprofen"}
@@ -61,7 +62,23 @@ def test_inquiry_creates_contacts_company_ticket_and_notification(agent, monkeyp
     ticket = db.one("SELECT * FROM tickets")
     assert ticket["ticket_no"] == 1 and ticket["status"] == "pending_review"
     out = db.one("SELECT * FROM outbox")
-    assert out["channel"] == "telegram" and "编号：001" in out["text"]
+    assert out["channel"] == "telegram" and "新询盘 001" in out["text"]
+    notice = out["payload"]["notice"]
+    assert notice["no"] == "001" and notice["email"] == "raj@pharmaindia.in"
+
+    # the outbox delivers the structured notice to channels that support it
+    sent = []
+
+    class Rich:
+        def send_notice(self, chat_id, n, fallback):
+            sent.append(("notice", n["no"], fallback))
+
+        def send_message(self, chat_id, text):
+            sent.append(("text", text))
+
+    agent.client_for = lambda channel, cfg=None: Rich()
+    assert agent.send_outbox_once() == 1
+    assert sent == [("notice", "001", out["text"])]
     usage = db.one("SELECT * FROM ai_usage")
     # 300 cached*0.2 + 700 miss*2 + 200 out*3 per million
     assert float(usage["cost"]) == pytest.approx((300 * 0.2 + 700 * 2 + 200 * 3) / 1e6)

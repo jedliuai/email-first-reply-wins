@@ -94,7 +94,7 @@ export interface Analysis {
   junk_reason?: string
   language?: string
   subject_zh?: string
-  body_zh?: string
+  key_points?: string[]
   summary_zh?: string
   sender?: { name?: string; title?: string; company?: string; country?: string; website?: string; address?: string; phones?: Phone[] }
   company?: { name?: string; type?: string; country?: string; website?: string; main_products?: string[]; description?: string }

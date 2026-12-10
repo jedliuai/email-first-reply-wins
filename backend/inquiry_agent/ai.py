@@ -10,7 +10,7 @@ import requests
 from .core import coerce_analysis_json
 
 SYSTEM_PROMPT = """
-你是{company_profile}的邮件分析助手。对每封收到的邮件完成三件事：分类、中文翻译摘要、抽取发件方的联系人与公司信息。
+你是{company_profile}的邮件分析助手。对每封收到的邮件完成三件事：分类、用中文提炼需求要点、抽取发件方的联系人与公司信息。不需要翻译全文。
 只输出一个 JSON 对象，不要 Markdown，不要解释。字段：
 {{
   "category": "inquiry|customer|forwarder|supplier|service|other_business|internal|notification|marketing|spam|scam",
@@ -18,12 +18,12 @@ SYSTEM_PROMPT = """
   "confidence": "high|medium|low|uncertain",
   "junk_reason": "category 为 notification/marketing/spam/scam 时一句话说明原因，否则空字符串",
   "language": "原文语言，例如 English",
-  "subject_zh": "中文标题",
-  "body_zh": "中文正文；很长时压缩，保留产品、数量、规格、目的国、联系方式",
-  "summary_zh": "一句话总结：XX国家的XX公司想要XX；产品很多时只列1-2种",
+  "subject_zh": "中文标题，不超过 25 个字，直接说清对方要什么，例如：巴基斯坦客户询购曲美他嗪 500kg",
+  "summary_zh": "一句话总结，不超过 50 个字：哪国什么类型的公司、想要什么、最关键的条件；不要重复标题的原话",
+  "key_points": ["3-6 条需求要点，每条写成「标签：内容」，不超过 30 个字。标签只用：产品、数量、规格/标准、贸易条款、目的地、付款、交期、需要资料、背景、其他。邮件里没提到的不要写，不要写联系方式"],
   "sender": {{"name": "", "title": "职位", "company": "", "country": "国家中文名", "website": "", "address": "", "phones": [{{"number": "原始号码", "country": "国家中文名"}}]}},
-  "company": {{"name": "发件方公司名", "type": "customer|forwarder|supplier|service|other", "country": "国家中文名", "website": "", "main_products": ["该公司主营或关注的产品，英文原名"], "description": "一句话介绍该公司业务"}},
-  "products": ["本邮件涉及的产品，英文原名"],
+  "company": {{"name": "发件方公司名", "type": "customer|forwarder|supplier|service|other", "country": "国家中文名", "website": "", "main_products": ["该公司主营或关注的产品，写成「中文名（英文原名）」"], "description": "一句话介绍该公司业务"}},
+  "products": ["本邮件涉及的产品，写成「中文名（英文原名）」"],
   "other_contacts": [{{"name": "", "email": "", "phone": "", "title": "", "company": ""}}]
 }}
 分类说明：
@@ -42,6 +42,8 @@ SYSTEM_PROMPT = """
 - is_new_customer_inquiry 只在 category=inquiry 时可能为 true。拿不准是否询盘时 confidence 用 uncertain。
 - 只根据邮件内容填写，不要编造；没有的信息留空字符串或空数组。国家可根据电话区号、域名后缀、签名地址推断。
 - other_contacts 只填签名或正文中出现的其他人（不是发件人本人），没有就空数组。
+- sender.phones 每个号码只写一次（同一号码不同写法算同一个），不要包含我方或历史引用邮件里的号码。
+- 中文要简洁具体：多用数字、型号、标准和专有名词，不写客套话和空话；subject_zh、summary_zh、key_points 三者各司其职，不要互相重复。
 - category 为 spam/scam/marketing/notification 时，sender、company、other_contacts 可以留空。
 """.strip()
 

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import html
 import json
 import re
 from dataclasses import dataclass
+from email.utils import parseaddr
 from typing import Any, Iterable
 
 PHONE_COUNTRY_PREFIXES = {
@@ -141,12 +143,12 @@ def normalize_phones(items: Any, source_text: str = "") -> list[dict[str, str]]:
             country = str(item.get("country") or "").strip()
         else:
             number, country = str(item).strip(), ""
-        if number and number not in known:
-            known.add(number)
+        if number and phone_key(number) not in known:
+            known.add(phone_key(number))
             out.append({"number": number, "country": country or phone_country_hint(number)})
     for number in extract_phone_candidates(source_text):
-        if number not in known:
-            known.add(number)
+        if phone_key(number) not in known:
+            known.add(phone_key(number))
             out.append({"number": number, "country": phone_country_hint(number)})
     return out
 
@@ -217,42 +219,128 @@ def fmt_ticket(no: int) -> str:
     return f"{int(no):03d}"
 
 
-def build_notification_text(ticket_no: int, sender: str, analysis: dict[str, Any], folder: str = "") -> str:
-    phone_lines = []
-    for phone in (analysis.get("sender") or {}).get("phones") or []:
-        number = phone.get("number", "") if isinstance(phone, dict) else str(phone)
-        country = (phone.get("country", "") if isinstance(phone, dict) else "") or phone_country_hint(number) or "未知"
-        phone_lines.append(f"- {number}（{country}）")
-    if not phone_lines:
-        phone_lines = ["- 未识别到电话"]
+CONFIDENCE_ZH = {"high": "高", "medium": "中", "low": "低", "uncertain": "拿不准"}
+
+
+def _clip(text: Any, limit: int) -> str:
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    return s if len(s) <= limit else s[: limit - 1].rstrip() + "…"
+
+
+def phone_key(number: str) -> str:
+    """Digits used to spot the same phone written differently (+92-21-… vs 0092 21 …)."""
+    digits = re.sub(r"\D", "", number or "")
+    return digits[2:] if digits.startswith("00") else digits
+
+
+def build_notice(ticket_no: int, from_name: str, from_email: str, analysis: dict[str, Any], folder: str = "") -> dict[str, Any]:
+    """Structured content of a new-inquiry push; rendered per channel."""
+    sender = analysis.get("sender") or {}
     company = analysis.get("company") or {}
-    products = analysis.get("products") or company.get("main_products") or []
-    no = fmt_ticket(ticket_no)
-    lines = [
-        "📩 新客户询盘待审核",
-        f"编号：{no}",
-        f"识别置信度：{analysis.get('confidence') or 'unknown'}" + (f"　文件夹：{folder}" if folder else ""),
-        "",
-        f"邮件标题：{(analysis.get('subject_zh') or '').strip() or '（无标题）'}",
-        "",
-        f"邮件正文：\n{(analysis.get('body_zh') or '').strip() or '（无正文）'}",
-        "",
-        f"发件人邮箱：{sender}",
-    ]
-    if company.get("name") or company.get("country"):
-        lines.append(f"公司：{company.get('name') or '未知'}（{company.get('country') or '国家未知'}）")
-    if products:
-        lines.append(f"产品：{', '.join(str(p) for p in products[:5])}")
-    lines += [
-        "",
-        "电话：",
-        *phone_lines,
-        "",
-        f"一句话总结：{(analysis.get('summary_zh') or '').strip() or '（无总结）'}",
-        "",
-        f"回复 {no} 即自动回复所有人；回复「跳过 {no}」则不处理。没有你的确认，我不会发送任何邮件。",
-    ]
+    name = _clip(sender.get("name") or from_name or "", 40)
+    title = _clip(sender.get("title") or "", 30)
+    company_name = _clip(company.get("name") or sender.get("company") or "", 50)
+    country = _clip(company.get("country") or sender.get("country") or "", 12)
+    who = " · ".join(p for p in [f"{name}（{title}）" if name and title else name, company_name] if p)
+    if country:
+        who = f"{who}（{country}）" if who else country
+    phones: list[str] = []
+    seen: set[str] = set()
+    for p in sender.get("phones") or []:
+        number = (p.get("number") if isinstance(p, dict) else str(p)) or ""
+        key = phone_key(number)
+        if len(key) < 6 or key in seen:
+            continue
+        seen.add(key)
+        place = (p.get("country") if isinstance(p, dict) else "") or phone_country_hint(number)
+        shown = number.strip()
+        if shown.startswith("00"):
+            shown = "+" + shown[2:]
+        phones.append(f"{shown}（{place}）" if place and place != country else shown)
+    points = [_clip(x, 60) for x in analysis.get("key_points") or [] if str(x).strip()][:6]
+    if not points:
+        products = analysis.get("products") or company.get("main_products") or []
+        if products:
+            points = [_clip("产品：" + "、".join(str(p) for p in products[:4]), 60)]
+    confidence = str(analysis.get("confidence") or "uncertain")
+    return {
+        "no": fmt_ticket(ticket_no),
+        "title": _clip(analysis.get("subject_zh") or "（无标题）", 40),
+        "who": who or "（未识别）",
+        "email": (from_email or "").strip(),
+        "phones": phones[:3],
+        "points": points,
+        "summary": _clip(analysis.get("summary_zh") or "", 90),
+        "confidence": confidence,
+        "confidence_zh": CONFIDENCE_ZH.get(confidence, confidence),
+        "folder": folder if folder and folder.upper() != "INBOX" else "",
+    }
+
+
+def _notice_meta(n: dict[str, Any]) -> str:
+    meta = f"置信度 {n['confidence_zh']}"
+    if n["folder"]:
+        meta += f" · 在「{n['folder']}」文件夹"
+    return meta
+
+
+def render_notice_text(n: dict[str, Any]) -> str:
+    lines = [f"🆕 新询盘 {n['no']}｜{n['title']}", "", f"👤 {n['who']}", f"✉️ {n['email']}"]
+    if n["phones"]:
+        lines.append("📞 " + "，".join(n["phones"]))
+    if n["points"]:
+        lines += ["", "📋 需求", *[f"• {p}" for p in n["points"]]]
+    if n["summary"]:
+        lines += ["", f"💡 {n['summary']}"]
+    lines += ["", f"👉 回复 {n['no']} 自动回复所有人｜回复「跳过 {n['no']}」不处理", f"（{_notice_meta(n)}）"]
     return "\n".join(lines)
+
+
+def _md(text: str) -> str:
+    """Neutralise characters Feishu card markdown would interpret."""
+    for a, b in (("*", "＊"), ("~", "～"), ("<", "＜"), (">", "＞"), ("[", "［"), ("]", "］"), ("`", "'")):
+        text = text.replace(a, b)
+    return text
+
+
+def render_notice_feishu(n: dict[str, Any]) -> dict[str, Any]:
+    contact = [f"**客户**　{_md(n['who'])}", f"**邮箱**　{_md(n['email'])}"]
+    if n["phones"]:
+        contact.append("**电话**　" + _md("，".join(n["phones"])))
+    elements: list[dict[str, Any]] = [{"tag": "markdown", "content": "\n".join(contact)}]
+    if n["points"]:
+        elements += [{"tag": "hr"}, {"tag": "markdown", "content": "**需求**\n" + "\n".join(f"• {_md(p)}" for p in n["points"])}]
+    if n["summary"]:
+        elements += [{"tag": "hr"}, {"tag": "markdown", "content": f"💡 {_md(n['summary'])}"}]
+    elements.append({"tag": "note", "elements": [{"tag": "lark_md", "content":
+                     f"回复 **{n['no']}** 自动回复所有人　｜　回复 **跳过 {n['no']}** 不处理　·　{_md(_notice_meta(n))}"}]})
+    sure = n["confidence"] in {"high", "medium"} and not n["folder"]
+    return {
+        "config": {"wide_screen_mode": True},
+        "header": {"template": "blue" if sure else "orange",
+                   "title": {"tag": "plain_text", "content": f"🆕 新询盘 {n['no']} · {n['title']}"}},
+        "elements": elements,
+    }
+
+
+def render_notice_telegram(n: dict[str, Any]) -> str:
+    e = html.escape
+    lines = [f"🆕 <b>新询盘 {n['no']}</b>", f"<b>{e(n['title'])}</b>", "", f"👤 {e(n['who'])}", f"✉️ {e(n['email'])}"]
+    if n["phones"]:
+        lines.append("📞 " + e("，".join(n["phones"])))
+    if n["points"]:
+        lines += ["", "<b>📋 需求</b>", *[f"• {e(p)}" for p in n["points"]]]
+    if n["summary"]:
+        lines += ["", f"💡 {e(n['summary'])}"]
+    lines += ["", f"👉 回复 <code>{n['no']}</code> 自动回复所有人｜回复 <code>跳过 {n['no']}</code> 不处理",
+              f"<i>{e(_notice_meta(n))}</i>"]
+    return "\n".join(lines)
+
+
+def build_notification_text(ticket_no: int, sender: str, analysis: dict[str, Any], folder: str = "") -> str:
+    """Plain-text push (kept for callers that only have the From header)."""
+    name, addr = parseaddr(sender or "")
+    return render_notice_text(build_notice(ticket_no, name, addr or sender, analysis, folder))
 
 
 def coerce_analysis_json(text: str) -> dict[str, Any]:
@@ -285,7 +373,6 @@ def fallback_analysis(subject: str, body: str) -> dict[str, Any]:
         "is_new_customer_inquiry": likely,
         "confidence": "uncertain",
         "subject_zh": subject,
-        "body_zh": body[:1800] + ("…" if len(body) > 1800 else ""),
         "summary_zh": "AI 分析失败，按关键词判断：" + ("疑似询盘，请人工审核" if likely else "未发现询盘关键词"),
         "sender": {},
         "company": {},
@@ -315,6 +402,9 @@ def normalize_analysis(data: dict[str, Any], source_text: str) -> dict[str, Any]
     data["company"] = company
     data["products"] = [str(p).strip() for p in (data.get("products") or []) if str(p).strip()][:20]
     data["other_contacts"] = [c for c in (data.get("other_contacts") or []) if isinstance(c, dict)][:20]
+    data.pop("body_zh", None)  # never store a full translation: the original body is kept and can be re-read
+    points = data.get("key_points") if isinstance(data.get("key_points"), list) else []
+    data["key_points"] = [re.sub(r"\s+", " ", str(x)).strip() for x in points if str(x).strip()][:8]
     return data
 
 

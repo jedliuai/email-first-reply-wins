@@ -1,5 +1,6 @@
-from inquiry_agent.core import (build_notification_text, extract_phone_candidates, normalize_analysis, parse_command,
-                                phone_country_hint, should_notify)
+from inquiry_agent.core import (build_notice, build_notification_text, extract_phone_candidates, normalize_analysis,
+                                normalize_phones, parse_command, phone_country_hint, render_notice_feishu,
+                                render_notice_telegram, should_notify)
 from inquiry_agent.mailbox import imap_utf7_decode, imap_utf7_encode
 from inquiry_agent.mailparse import ReplySource, build_reply_message, is_own_auto_reply, parse_email_message
 from inquiry_agent.settings import MASK, FIELD_MAP, coerce
@@ -48,11 +49,35 @@ def test_should_notify():
     assert not should_notify({"category": "scam", "confidence": "low"})
 
 
-def test_notification_text_has_ticket_and_instructions():
-    text = build_notification_text(7, "raj@x.in", {"confidence": "high", "subject_zh": "询价", "summary_zh": "印度客户",
-                                                   "sender": {"phones": [{"number": "+91 1", "country": "印度"}]},
-                                                   "company": {"name": "X Pharma", "country": "印度"}})
-    assert "编号：007" in text and "+91 1（印度）" in text and "X Pharma" in text and "跳过 007" in text
+def test_notification_text_is_short_and_structured():
+    analysis = {"confidence": "high", "subject_zh": "印度客户询购扑热息痛 5 吨", "summary_zh": "印度药企要扑热息痛报价",
+                "key_points": ["产品：扑热息痛（Paracetamol）", "数量：5 吨"],
+                "sender": {"name": "Raj", "phones": [{"number": "+91 1234 5678", "country": "印度"}]},
+                "company": {"name": "X Pharma", "country": "印度"}}
+    text = build_notification_text(7, "Raj Kumar <raj@x.in>", analysis, "INBOX")
+    assert "新询盘 007" in text and "• 数量：5 吨" in text and "跳过 007" in text
+    assert text.count("raj@x.in") == 1          # the address appears once
+    assert "+91 1234 5678" in text and "（印度）" in text and "X Pharma（印度）" in text
+    assert "INBOX" not in text                  # only unusual folders are mentioned
+    assert "垃圾邮件" in build_notification_text(7, "raj@x.in", analysis, "垃圾邮件")
+
+
+def test_same_phone_in_two_formats_is_listed_once():
+    phones = normalize_phones([{"number": "0092-21-34320524"}, {"number": "+92-21-34320524"}],
+                              "tel +92 21 3432 0524 / 0092-300-2233586")
+    assert [p["number"] for p in phones] == ["0092-21-34320524", "+92-300-2233586"]
+
+
+def test_rich_renderers_escape_and_structure():
+    n = build_notice(3, "A <b>", "a@x.com", {"confidence": "uncertain", "subject_zh": "要 *货* <script>",
+                                             "key_points": ["产品：A&B"]}, "垃圾邮件")
+    card = render_notice_feishu(n)
+    assert card["header"]["template"] == "orange" and "新询盘 003" in card["header"]["title"]["content"]
+    body = str(card["elements"])
+    assert "**需求**" in body and "跳过 003" in body and "在「垃圾邮件」文件夹" in body
+    assert "A ＜b＞" in body and "<b>" not in body  # sender text cannot inject card markup
+    tg = render_notice_telegram(n)
+    assert "&lt;script&gt;" in tg and "A&amp;B" in tg and "<b>新询盘 003</b>" in tg
 
 
 def test_utf7_roundtrip():

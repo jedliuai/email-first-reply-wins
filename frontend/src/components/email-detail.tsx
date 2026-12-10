@@ -65,16 +65,21 @@ export function EmailDetailView({ id, onOpenContact }: { id: number; onOpenConta
         {e.attachments.length > 0 && <KV label="附件">{e.attachments.join("、")}</KV>}
       </dl>
 
-      <Tabs defaultValue={a.body_zh ? "zh" : "raw"}>
+      <Tabs defaultValue={a.subject_zh || a.summary_zh ? "zh" : "raw"}>
         <TabsList>
-          <TabsTrigger value="zh" disabled={!a.body_zh}>中文整理</TabsTrigger>
+          <TabsTrigger value="zh" disabled={!a.subject_zh && !a.summary_zh}>中文要点</TabsTrigger>
           <TabsTrigger value="raw">原文</TabsTrigger>
           <TabsTrigger value="extract" disabled={!e.analysis}>提取信息</TabsTrigger>
         </TabsList>
         <TabsContent value="zh" className="space-y-3">
           <p className="font-medium">{a.subject_zh}</p>
           {a.summary_zh && <p className="rounded-md bg-muted px-3 py-2 text-sm">💡 {a.summary_zh}</p>}
-          <p className="whitespace-pre-wrap text-sm leading-relaxed">{a.body_zh}</p>
+          {(a.key_points ?? []).length > 0 && (
+            <ul className="space-y-1.5 text-sm">
+              {(a.key_points ?? []).map((p) => <li key={p} className="flex gap-2"><span className="text-muted-foreground">•</span>{p}</li>)}
+            </ul>
+          )}
+          <p className="text-xs text-muted-foreground">完整内容见「原文」。</p>
         </TabsContent>
         <TabsContent value="raw" className="space-y-2">
           <p className="font-medium">{e.subject || "（无标题）"}</p>

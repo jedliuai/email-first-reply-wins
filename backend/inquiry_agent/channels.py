@@ -11,6 +11,8 @@ from typing import Any, Callable
 
 import requests
 
+from .core import render_notice_feishu, render_notice_telegram
+
 log = logging.getLogger(__name__)
 
 
@@ -60,6 +62,15 @@ class TelegramClient:
         # Telegram caps messages at 4096 chars.
         for i in range(0, len(text), 4000):
             self._call("sendMessage", {"chat_id": chat_id, "text": text[i : i + 4000], "disable_web_page_preview": True})
+
+    def send_notice(self, chat_id: str, notice: dict, fallback_text: str) -> None:
+        if not chat_id:
+            raise ChannelError("未绑定 Telegram 会话（Chat ID 为空）")
+        html_text = render_notice_telegram(notice)
+        if len(html_text) > 4000:
+            return self.send_message(chat_id, fallback_text)
+        self._call("sendMessage", {"chat_id": chat_id, "text": html_text, "parse_mode": "HTML",
+                                   "disable_web_page_preview": True})
 
     def get_updates(self, offset: int | None, timeout: int = 10) -> list[dict]:
         params: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message"]}
@@ -136,6 +147,18 @@ class FeishuClient:
         self._tenant_token()
 
     def send_message(self, chat_id: str, text: str) -> None:
+        self._send(chat_id, "text", {"text": text})
+
+    def send_notice(self, chat_id: str, notice: dict, fallback_text: str) -> None:
+        try:
+            self._send(chat_id, "interactive", render_notice_feishu(notice))
+        except ChannelError as exc:
+            if "code" not in str(exc):  # network problem: let the outbox retry
+                raise
+            log.warning("飞书卡片被拒绝，改发纯文本：%s", exc)
+            self.send_message(chat_id, fallback_text)
+
+    def _send(self, chat_id: str, msg_type: str, content: dict) -> None:
         if not chat_id:
             raise ChannelError("未绑定飞书会话（Chat ID 为空）")
         token = self._tenant_token()
@@ -144,7 +167,7 @@ class FeishuClient:
                 f"{self.host}/open-apis/im/v1/messages",
                 params={"receive_id_type": "chat_id"},
                 headers={"Authorization": f"Bearer {token}"},
-                json={"receive_id": chat_id, "msg_type": "text", "content": json.dumps({"text": text}, ensure_ascii=False)},
+                json={"receive_id": chat_id, "msg_type": msg_type, "content": json.dumps(content, ensure_ascii=False)},
                 timeout=20,
             )
             data = resp.json()

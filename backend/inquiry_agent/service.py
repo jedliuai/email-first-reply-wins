@@ -15,7 +15,7 @@ from typing import Any
 from . import ai
 from .channels import ChannelError, FeishuClient, IncomingMessage, TelegramClient
 from .contacts import record_contacts
-from .core import (CATEGORIES, HELP_TEXT, JUNK_CATEGORIES, build_notification_text, fallback_analysis, fmt_ticket,
+from .core import (CATEGORIES, HELP_TEXT, JUNK_CATEGORIES, build_notice, fallback_analysis, fmt_ticket, render_notice_text,
                    normalize_analysis, parse_command, should_notify)
 from .db import Database, Jsonb
 from .events import EventLog
@@ -196,10 +196,12 @@ class Agent:
                     (row["id"],),
                 ).fetchone()
                 if ticket:
-                    text = build_notification_text(ticket["ticket_no"], from_header, analysis, row["folder"])
+                    notice = build_notice(ticket["ticket_no"], row.get("from_name") or "", row.get("from_email") or "",
+                                          analysis, row["folder"])
+                    text = render_notice_text(notice)
                     for channel in cfg.channels():
-                        conn.execute("INSERT INTO outbox(channel, text, ticket_id) VALUES (%s,%s,%s)",
-                                     (channel, text, ticket["id"]))
+                        conn.execute("INSERT INTO outbox(channel, text, ticket_id, payload) VALUES (%s,%s,%s,%s)",
+                                     (channel, text, ticket["id"], Jsonb({"notice": notice})))
                     outcome = "ticket"
                     self.events.info("ticket", f"新询盘 {fmt_ticket(ticket['ticket_no'])}：{row['subject'][:80]}")
         return outcome
@@ -349,7 +351,11 @@ class Agent:
             try:
                 if channel not in clients:
                     clients[channel] = self.client_for(channel, cfg)
-                clients[channel].send_message(chat_id, row["text"])
+                notice = (row.get("payload") or {}).get("notice")
+                if notice:
+                    clients[channel].send_notice(chat_id, notice, row["text"])
+                else:
+                    clients[channel].send_message(chat_id, row["text"])
                 self.db.run("UPDATE outbox SET status='sent', sent_at=now(), attempts=attempts+1, last_error=NULL WHERE id=%s",
                             (row["id"],))
             except Exception as exc:
