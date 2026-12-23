@@ -380,5 +380,5 @@ cd frontend && npm install && npm run dev
 ---
 
 <!-- jedliuai-footer -->
-由 [Jed杰德](https://jedliuai.com/) 维护 · 用 AI 重构工作、生活与创作。<br />
-这个项目在我网站上的介绍：[jedliuai.com/lab/inquiry-agent](https://jedliuai.com/lab/inquiry-agent/)
+由 **[杰德Jed](https://jedliuai.com/)**（Jed Liu）维护 · 用 AI 重构工作、生活与创作。<br />
+[这个项目的介绍](https://jedliuai.com/lab/inquiry-agent/) · [全部开源项目](https://jedliuai.com/open-source/) · [GitHub](https://github.com/jedliuai) · [YouTube](https://www.youtube.com/@jedliuai)
