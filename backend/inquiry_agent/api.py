@@ -76,9 +76,12 @@ def create_app(agent: Agent, supervisor: Supervisor, auth: Auth, static_dir: str
 
     # ============================================================ auth
     @public.get("/health")
-    def health() -> dict:
+    def health(response: Response) -> dict:
         db.scalar("SELECT 1")
-        return {"ok": True, "version": __version__}
+        problems = supervisor.problems()
+        if problems:
+            response.status_code = 503
+        return {"ok": not problems, "version": __version__, "degraded": sorted(problems)}
 
     @public.get("/auth/me")
     def me(request: Request) -> dict:
@@ -154,7 +157,7 @@ def create_app(agent: Agent, supervisor: Supervisor, auth: Auth, static_dir: str
             "SELECT coalesce(sum(cost),0) AS cost, count(*) AS calls FROM ai_usage "
             "WHERE created_at >= date_trunc('day', now() AT TIME ZONE %(tz)s) AT TIME ZONE %(tz)s", {"tz": TZ})
         mailboxes = [_ser(r) for r in db.all("SELECT folder, last_uid, updated_at FROM mailbox_state ORDER BY folder")]
-        warnings = []
+        warnings = list(supervisor.problems().values())
         if not all(cfg.get(k) for k in ("imap_host", "email_account", "email_password")):
             warnings.append("还没有填写邮箱信息")
         if not cfg.deepseek_api_key:

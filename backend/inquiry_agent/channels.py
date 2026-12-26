@@ -204,7 +204,12 @@ def feishu_listen(app_id: str, app_secret: str, domain: str, stop: threading.Eve
         except Exception:
             log.exception("Failed handling Feishu message")
 
-    handler = lark.EventDispatcherHandler.builder("", "").register_p2_im_message_receive_v1(handle).build()
+    builder = lark.EventDispatcherHandler.builder("", "").register_p2_im_message_receive_v1(handle)
+    # Some installations subscribe to read receipts. Acknowledge them without
+    # treating them as review commands or making the SDK retry each event.
+    if hasattr(builder, "register_p2_im_message_message_read_v1"):
+        builder.register_p2_im_message_message_read_v1(lambda _event: None)
+    handler = builder.build()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     # lark-oapi keeps one module-level loop; point it at this thread's loop.
@@ -214,12 +219,21 @@ def feishu_listen(app_id: str, app_secret: str, domain: str, stop: threading.Eve
         domain=FEISHU_HOSTS.get(domain, FEISHU_HOSTS["feishu"]),
     )
 
-    def watchdog() -> None:
-        stop.wait()
-        loop.call_soon_threadsafe(loop.stop)
+    async def watchdog() -> None:
+        # The SDK can retry internally for hours without returning from start().
+        disconnected = 0
+        while not stop.is_set():
+            if client._conn is not None:
+                on_ok()
+                disconnected = 0
+            else:
+                disconnected += 1
+                if disconnected >= 15:
+                    on_error("飞书长连接已断开，正在重连")
+            await asyncio.sleep(1)
+        loop.stop()
 
-    threading.Thread(target=watchdog, name="feishu-stop", daemon=True).start()
-    on_ok()
+    loop.create_task(watchdog())
     try:
         client.start()
     except RuntimeError:

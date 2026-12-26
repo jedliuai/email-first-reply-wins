@@ -22,7 +22,7 @@
 <img alt="shadcn" src="https://img.shields.io/badge/shadcn%2Fui-000000?logo=shadcnui&logoColor=white">
 <img alt="telegram" src="https://img.shields.io/badge/Telegram-26A5E4?logo=telegram&logoColor=white">
 <img alt="feishu" src="https://img.shields.io/badge/飞书_%2F_Lark-00D6B9">
-<img alt="tests" src="https://img.shields.io/badge/tests-23_passed-22C55E">
+<img alt="tests" src="https://img.shields.io/badge/tests-30_passed-22C55E">
 </p>
 
 <p>
@@ -261,6 +261,25 @@ BP/USP 感兴趣，25 公斤桶装，月用量约 2 个 20 尺柜。请报 CIF �
 | 🪞 **自己的回复** | 识别系统自己发出的自动回复和多个文件夹里的重复邮件，直接跳过 |
 | 🧽 **数据膨胀** | 原始邮件、垃圾邮件、运行日志按天数自动清理，天数可在网页调整 |
 | 🔒 **网页安全** | 管理员密码 scrypt 加密存储，连续输错自动限流；修改密码后旧登录全部失效；密钥在网页上只显示为 `••••••••` |
+
+### 收信中断时怎么排查
+
+运行总览会显示邮件监控和外部连接状态。邮件检查失败会写入运行日志，相同错误连续出现时只记一次，恢复时另记一条。下载或保存失败会保留失败前的收信位置，后续轮询自动重试。遇到一直失败的邮件，请按日志中的文件夹和 UID 排查。
+
+后台每 30 秒检查已配置的 AI 和飞书服务的 DNS 与 TCP 连接，不消耗 AI 额度。邮箱和聊天监听使用真实任务状态。持续异常满 60 秒后，`/api/health` 返回 HTTP 503，运行总览也会告警。Docker 按自身的探测间隔和重试次数更新健康状态。外部连接检查不验证 API 余额或权限。
+
+收信、监听和外部连接持续异常时，系统会向已绑定渠道排队发送告警。若通知渠道也断网，消息可能延迟，恢复后只保留最新的待发状态。可使用独立的局域网监控工具检查 `/api/health`，这样即使通知渠道不可用也能发现故障。
+
+若 NAS 能解析域名，应用日志却出现 `Temporary failure in name resolution`，检查应用容器的 `/etc/resolv.conf` 中的 `ExtServers`。变更 VPN 或 DNS 后，旧容器可能继续使用旧地址。确认局域网解析器可用后，在部署机器的 `.env` 中设置 `APP_DNS` 为该解析器的 IP 地址，再把下面的 DNS 配置合并到 `docker-compose.override.yml` 的 `app` 服务中，保留原有端口和其他配置。
+
+```yaml
+services:
+  app:
+    dns:
+      - "${APP_DNS:?请先在 .env 中设置 APP_DNS}"
+```
+
+运行 `docker compose up -d --no-deps --force-recreate app` 使配置生效。保留数据库和各文件夹的 UID，核对收信、分析和推送进度。断网期间已从监控文件夹移除的邮件不会自动补回。
 
 ---
 

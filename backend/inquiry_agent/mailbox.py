@@ -112,11 +112,15 @@ class MailClient:
             status, _ = conn.select(f'"{imap_utf7_encode(folder)}"', readonly=True)
             if status != "OK":
                 raise RuntimeError(f"无法打开文件夹 {folder}")
-            validity = self._untagged_int(conn, "UIDVALIDITY") or 0
+            validity = self._untagged_int(conn, "UIDVALIDITY")
+            if not validity:
+                raise TransientMailError("服务器未返回 UIDVALIDITY，保留原收信位置")
             uidnext = self._untagged_int(conn, "UIDNEXT")
             if uidnext is None:
                 status, data = conn.uid("search", None, "ALL")
-                uids = [int(x) for x in (data[0].split() if status == "OK" and data and data[0] else [])]
+                if status != "OK" or not data or data[0] is None:
+                    raise TransientMailError("无法查询邮件列表")
+                uids = [int(x) for x in data[0].split()]
                 uidnext = (max(uids) + 1) if uids else 1
             baseline = uidnext - 1
             if last_uid is None or uidvalidity != validity:
@@ -124,17 +128,20 @@ class MailClient:
             if baseline <= last_uid:
                 return FetchResult(validity, baseline, [])
             status, data = conn.uid("search", None, f"UID {last_uid + 1}:*")
-            uids = sorted(int(x) for x in (data[0].split() if status == "OK" and data and data[0] else []))
+            if status != "OK" or not data or data[0] is None:
+                raise TransientMailError("查询新邮件失败")
+            uids = sorted(int(x) for x in data[0].split())
             uids = [u for u in uids if u > last_uid][:batch]
             messages: list[tuple[int, bytes]] = []
             for uid in uids:
                 status, msg_data = conn.uid("fetch", str(uid), "(BODY.PEEK[])")
-                if status != "OK" or not msg_data:
-                    continue
-                for item in msg_data:
-                    if isinstance(item, tuple) and item[1]:
-                        messages.append((uid, item[1]))
+                raw = next((item[1] for item in msg_data or [] if isinstance(item, tuple) and item[1]), None)
+                if status != "OK" or not raw:
+                    # Retry from the last committed UID, including this message if it still exists.
+                    if messages:
                         break
+                    raise TransientMailError(f"下载 UID {uid} 失败，稍后重试")
+                messages.append((uid, raw))
             return FetchResult(validity, baseline, messages)
         except TRANSIENT_ERRORS as exc:
             raise TransientMailError(f"{type(exc).__name__}: {exc}") from exc
